@@ -494,6 +494,21 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             st.toast = Some(over(st));
             What::Note
         }
+        // The notch: shut, opened by a click, and with a screenshot.
+        "notch" | "notch-open" => {
+            st.cfg.alerts.card = smooth_core::config::Corner::Notch;
+            let note = os::notify::Note {
+                title: "Priya Raman".into(),
+                body: "Are we still on for dinner tonight? I booked the table by the window for half past seven, tell me if that is too early for you.".into(),
+                source: None,
+                ..st.notes[0].clone()
+            };
+            st.toast = Some(Toast { note, until: Instant::now() + Duration::from_secs(60), to: To::Sender });
+            if name == "notch-open" {
+                st.notch_opened = st.notch_key();
+            }
+            What::Note
+        }
         "note" => {
             st.toast = st.notes.first().map(|n| Toast { note: n.clone(), until: Instant::now() + Duration::from_secs(60), to: To::Sender });
             What::Note

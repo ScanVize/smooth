@@ -69,7 +69,7 @@ choice!(
 );
 choice!(
     /// The corner of the screen where notifications have a card of their own, if any.
-    Corner { Off, TopLeft, TopRight, BottomLeft, BottomRight }
+    Corner { Off, TopLeft, TopRight, BottomLeft, BottomRight, Notch }
 );
 choice!(
     /// Which limit of an account stands for all of them.
@@ -1025,6 +1025,11 @@ pub struct Alerts {
     /// So do files that were downloaded.
     pub downloads: bool,
     pub muted: Vec<String>,
+    /// Only the chosen apps show by themselves.
+    pub only_chosen: bool,
+    pub chosen: Vec<String>,
+    /// Apps that have had something to tell, to choose from.
+    pub seen: Vec<String>,
     /// Apps whose flashing means nothing. Their notifications still count.
     pub no_flash: Vec<String>,
 }
@@ -1270,6 +1275,12 @@ impl Alerts {
             Maker::OpenCode => self.opencode,
         }
     }
+    /// How many apps are remembered to choose from.
+    pub const SEEN: usize = 40;
+    /// May an app show by itself? One that goes by several names needs only one of them chosen.
+    pub fn wants(&self, names: &[&str]) -> bool {
+        !self.only_chosen || names.iter().any(|n| self.chosen.iter().any(|c| c == n))
+    }
     pub fn any_agents(&self) -> bool {
         Maker::ALL.iter().any(|m| self.of(*m) != Agents::Off)
     }
@@ -1293,6 +1304,9 @@ impl Default for Alerts {
             shots: true,
             downloads: false,
             muted: vec![],
+            only_chosen: false,
+            chosen: vec![],
+            seen: vec![],
             no_flash: vec![],
         }
     }

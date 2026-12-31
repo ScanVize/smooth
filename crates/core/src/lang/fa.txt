@@ -956,3 +956,5 @@ km/h = km/h
 10 s = 10 ثانیه
 20 s = 20 ثانیه
 Auto = خودکار
+Notch = بریدگی
+Only the apps you choose = فقط برنامه‌هایی که انتخاب می‌کنید

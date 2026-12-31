@@ -950,3 +950,5 @@ km/h = km/h
 20 s = 20 dtk
 Auto = Auto
 Every app = Semua aplikasi
+Notch = Poni
+Only the apps you choose = Hanya aplikasi pilihan Anda

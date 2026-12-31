@@ -428,6 +428,19 @@ impl Glass {
         fade(&self.root, Some(0.0), 1.0, time, Duration::ZERO)?;
         zoom(&self.root, Some(0.93), 1.0, time)
     }
+    /// Slide down into place from `by` pixels higher, as out of the edge of the screen.
+    pub fn drop_in(&self, by: f32, on: Option<Spring>) -> Result<()> {
+        self.show()?;
+        go(&self.root, h!("Offset.Y"), Some(-by), 0.0, on, Duration::ZERO)
+    }
+    /// Back up where it came from.
+    pub fn drop_out(&self, by: f32, on: Option<Spring>, time: Duration) -> Result<()> {
+        if time.is_zero() || !self.visible() {
+            return self.hide();
+        }
+        go(&self.root, h!("Offset.Y"), None, -by, on, Duration::ZERO)?;
+        self.fade_out(time)
+    }
     pub fn pop_out(&self, time: Duration) -> Result<()> {
         if time.is_zero() || !self.visible() {
             return self.hide();

@@ -158,6 +158,8 @@ const PAINT_AGAIN: u32 = 8;
 const GIVE_BACK: u32 = 3;
 /// How long a login code is offered.
 const CODE: Duration = Duration::from_secs(45);
+/// How long what was opened in the notch stays, if it is not pointed at.
+pub const OPENED: Duration = Duration::from_secs(30);
 /// How long the pill of an upright bar lies there for what has just begun.
 const TOLD: Duration = Duration::from_millis(3500);
 /// How often to look for a new version, in milliseconds.
@@ -971,6 +973,10 @@ impl App {
                     }
                 }
                 self.shot_expires();
+                // The next message of that chat comes in closed again.
+                if self.st.toast.is_none() && self.st.shot.is_none() {
+                    self.st.notch_opened = None;
+                }
                 self.dirty |= topic::PILL | topic::NOTES;
             }
             Tick::Paste => self.go_on_pasting(),
@@ -2588,7 +2594,7 @@ impl App {
         let secs = Duration::from_secs(st.cfg.alerts.seconds as u64);
         // A code is offered for longer than anyone wants the pill in the way.
         let code = st.code.as_ref().is_some_and(|c| c.until > now && (c.copied || c.until - now + secs > CODE));
-        let shot = st.shot.is_some_and(|s| s.until > now) || st.hint.as_ref().is_some_and(|h| h.until > now);
+        let shot = st.cfg.alerts.card != Corner::Notch && st.shot.is_some_and(|s| s.until > now) || st.hint.as_ref().is_some_and(|h| h.until > now);
         let song = st.music().is_some() && st.song_until.is_some_and(|t| t > now);
         let typing = st.keyboard_until.is_some_and(|t| t > now);
         let level = [st.volume_until, st.light.map(|l| l.1)].into_iter().flatten().any(|t| t > now);
@@ -3054,10 +3060,30 @@ impl App {
                 return;
             }
         }
-        if self.st.cfg.alerts.in_pill && !self.quiet() {
+        self.remember_sender(&n);
+        if self.st.cfg.alerts.in_pill && !self.quiet() && self.st.wants(&n) {
+            // The next message of an opened chat stays open, and as long.
+            let same = self.st.notch_opened.as_ref().is_some_and(|o| o.0 == n.aumid && o.1 == n.title);
+            let secs = if same { OPENED } else { secs };
+            if !same {
+                self.st.notch_opened = None;
+            }
             self.st.toast = Some(Toast { note: n, until: Instant::now() + secs, to: To::Sender });
             self.st.told_on = self.teller();
             self.dirty |= topic::NOTES;
+        }
+    }
+    /// So that it can be chosen later, also when Windows has forgotten what it said.
+    fn remember_sender(&mut self, n: &notify::Note) {
+        if n.aumid.is_empty() {
+            return;
+        }
+        let id = self.st.sender(n);
+        if !self.st.cfg.alerts.seen.contains(&id) {
+            self.set(|c| {
+                c.alerts.seen.insert(0, id);
+                c.alerts.seen.truncate(smooth_core::config::Alerts::SEEN);
+            });
         }
     }
     /// Whoever only flashes says nothing, but can be named.
@@ -3097,7 +3123,7 @@ impl App {
         all.next().filter(|_| all.next().is_none()).cloned()
     }
     /// The screen that tells about what has just come; none if all of them do.
-    fn teller(&self) -> Option<isize> {
+    pub(crate) fn teller(&self) -> Option<isize> {
         let on = match self.st.cfg.alerts.screen {
             TellOn::All => return None,
             TellOn::Main => self.st.main,

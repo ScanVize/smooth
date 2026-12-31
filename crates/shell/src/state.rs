@@ -321,6 +321,10 @@ pub enum Act {
     TodoDone(usize),
     TodoDelete(usize),
     NoteOpen(u32),
+    /// Show all of what is in the notch.
+    NoteExpand,
+    /// Put the screenshot on offer away.
+    ShotDrop,
     /// Show a thread of T3 Code.
     Agent(String),
     NoteDismiss(u32),
@@ -696,6 +700,8 @@ pub struct State {
     /// The sender whose notifications are all listed.
     pub unfolded: Option<String>,
     pub toast: Option<Toast>,
+    /// What in the notch was clicked to see all of it, see `notch_key`.
+    pub notch_opened: Option<(String, String)>,
     /// The threads of T3 Code, once they are known.
     pub agents: Option<Vec<Agent>>,
     pub code: Option<Code>,
@@ -908,6 +914,7 @@ impl State {
             notes_denied: false,
             unfolded: None,
             toast: None,
+            notch_opened: None,
             code: None,
             shot: None,
             volume_until: None,
@@ -1112,6 +1119,31 @@ impl State {
         let muted = &self.cfg.alerts.muted;
         muted.contains(&n.aumid) || !muted.is_empty() && muted.contains(&self.sender(n))
     }
+    /// Is it from an app that may show by itself? What we say ourselves always may.
+    pub fn wants(&self, n: &os::notify::Note) -> bool {
+        n.aumid.is_empty() || self.cfg.alerts.wants(&[&n.aumid, &self.sender(n)])
+    }
+    /// The apps that can be chosen: the chosen ones, messengers and mail that are installed, and whoever has had
+    /// something to tell. With their names, in that order.
+    pub fn choosable(&self) -> Vec<(String, String)> {
+        const KNOWN: [&str; 9] = ["gmail", "whatsapp", "wechat", "weixin", "微信", "outlook", "mail", "thunderbird", "telegram"];
+        let alerts = &self.cfg.alerts;
+        let installed = self.apps.iter().filter(|a| {
+            let name = a.name.to_lowercase();
+            KNOWN.iter().any(|k| name == *k || name.starts_with(&format!("{k} ")) || name.ends_with(&format!(" {k}")))
+        });
+        let ids =
+            alerts.chosen.iter().cloned().chain(installed.map(|a| a.id.clone())).chain(self.notes.iter().filter(|n| !n.aumid.is_empty()).map(|n| self.sender(n))).chain(alerts.seen.iter().cloned());
+        let mut all: Vec<(String, String)> = vec![];
+        for id in ids {
+            if !all.iter().any(|a| a.0 == id) {
+                let name = self.apps.iter().find(|a| a.id == id).map(|a| a.name.clone());
+                let name = name.or_else(|| self.notes.iter().find(|n| self.sender(n) == id).map(|n| n.app.clone())).unwrap_or_else(|| self.app_name(&id));
+                all.push((id, name));
+            }
+        }
+        all
+    }
     pub fn sender_of(&self, id: &str, name: &str) -> String {
         let under = |a: &str| id.strip_prefix(a).is_some_and(|r| r.starts_with('.'));
         let app = self.apps.iter().find(|a| a.id == *id).or_else(|| self.apps.iter().filter(|a| under(&a.id)).max_by_key(|a| a.id.len()));
@@ -1302,10 +1334,31 @@ impl State {
     pub fn tells(&self, monitor: isize) -> bool {
         self.told_on.is_none_or(|m| m == monitor)
     }
-    /// The corner of that screen that has a card for the newest notification now.
+    /// The corner of that screen that has a card for the newest notification now. The notch has one for a
+    /// screenshot, too.
     pub fn card(&self, monitor: isize) -> Option<Corner> {
-        let there = self.tells(monitor) && self.toast.as_ref().is_some_and(|t| t.until > Instant::now());
+        let told = self.toast.as_ref().is_some_and(|t| t.until > Instant::now());
+        let there = self.tells(monitor) && (told || self.notch_shot().is_some());
         Some(self.cfg.alerts.card).filter(|c| there && *c != Corner::Off)
+    }
+    /// The screenshot that the notch shows now: if it came after whatever else there is to tell.
+    pub fn notch_shot(&self) -> Option<Shot> {
+        let now = Instant::now();
+        let told = self.toast.as_ref().map(|t| t.until).filter(|t| *t > now);
+        let shot = self.shot.filter(|s| self.cfg.alerts.card == Corner::Notch && s.until > now && self.stash.get(s.id).is_some())?;
+        told.is_none_or(|t| shot.until > t).then_some(shot)
+    }
+    /// What would tell apart what the notch shows from something else, while it is there.
+    pub fn notch_key(&self) -> Option<(String, String)> {
+        if let Some(s) = self.notch_shot() {
+            return Some((String::new(), s.id.to_string()));
+        }
+        // By sender and title: the next message of the same chat stays open.
+        self.toast.as_ref().map(|t| (t.note.aumid.clone(), t.note.title.clone()))
+    }
+    /// Has it been opened to show all of it?
+    pub fn notch_open(&self) -> bool {
+        self.notch_opened.is_some() && self.notch_opened == self.notch_key()
     }
     /// What the pill of that screen shows.
     pub fn pill(&self, monitor: isize) -> Pill {
@@ -1326,7 +1379,8 @@ impl State {
     pub fn pill_below(&self, monitor: isize) -> Pill {
         let now = Instant::now();
         let toast = self.toast.as_ref().map(|t| t.until).filter(|t| *t > now && self.tells(monitor) && self.cfg.alerts.card == Corner::Off);
-        let shot = self.shot.map(|s| s.until).filter(|t| *t > now);
+        // With a notch, screenshots wait there.
+        let shot = self.shot.map(|s| s.until).filter(|t| *t > now && self.cfg.alerts.card != Corner::Notch);
         if shot.is_some() && shot > toast {
             // Of these two whichever came last.
             Pill::Shot
@@ -1617,6 +1671,58 @@ pub mod tests {
         // Alone, a screen without a clock would be the only one there is.
         st.displays.remove(0);
         assert_eq!((st.hide_on(2), st.islands_on(2).count(), st.only()), (Hide::Never, 7, None));
+    }
+    #[test]
+    fn the_notch_stays_open_for_the_same_chat_only() {
+        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None });
+        st.cfg.alerts.card = Corner::Notch;
+        let note = |id, title: &str| os::notify::Note {
+            id,
+            app: "Chat".into(),
+            aumid: "Chat.App".into(),
+            title: title.into(),
+            body: "Hi".into(),
+            at: 0,
+            face: None,
+            click: None,
+            source: None,
+            tray: None,
+            asks: false,
+        };
+        let toast = |n| Some(Toast { note: n, until: Instant::now() + Duration::from_secs(60), to: To::Sender });
+        st.toast = toast(note(1, "Ann"));
+        // Not the pill, and shut until it is clicked.
+        assert!(st.card(1) == Some(Corner::Notch) && st.pill(1) != Pill::Toast && !st.notch_open());
+        st.notch_opened = st.notch_key();
+        st.toast = toast(note(2, "Ann"));
+        assert!(st.notch_open());
+        st.toast = toast(note(3, "Bob"));
+        assert!(!st.notch_open());
+    }
+    #[test]
+    fn only_chosen_apps_show() {
+        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None });
+        let note = |aumid: &str| os::notify::Note {
+            id: 1,
+            app: "Chat".into(),
+            aumid: aumid.into(),
+            title: "Ann".into(),
+            body: "Hi".into(),
+            at: 0,
+            face: None,
+            click: None,
+            source: None,
+            tray: None,
+            asks: false,
+        };
+        assert!(st.wants(&note("Other.App")), "all, until only some are asked for");
+        st.cfg.alerts.only_chosen = true;
+        st.cfg.alerts.chosen = vec!["Chat.App".into()];
+        assert!(st.wants(&note("Chat.App")) && !st.wants(&note("Other.App")));
+        assert!(st.wants(&note("")), "what we say ourselves");
+        // Whoever was heard from can be chosen, the chosen ones first, each once.
+        st.cfg.alerts.seen = vec!["Other.App".into(), "Chat.App".into()];
+        assert_eq!(st.choosable().into_iter().map(|a| a.0).collect::<Vec<_>>(), ["Chat.App", "Other.App"]);
     }
     #[test]
     fn the_calendar_turns_by_what_it_shows() {

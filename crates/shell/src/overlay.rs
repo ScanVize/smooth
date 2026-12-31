@@ -818,13 +818,19 @@ impl Overlay {
                     };
                     // Alt+Tab has waited already, and somebody is waiting for it.
                     let time = if p.what == What::Switcher { motion.popover().mul_f32(0.4) } else { motion.popover() };
-                    note(s.glass.pop_in((at.0 * self.scale, at.1 * self.scale), time));
+                    // The notch slides out of the edge.
+                    note(if p.what == What::Note && st.cfg.alerts.card == Corner::Notch {
+                        s.glass.drop_in(r.bottom() * self.scale, motion.panel())
+                    } else {
+                        s.glass.pop_in((at.0 * self.scale, at.1 * self.scale), time)
+                    });
                     *slot = Some(s);
                 }
                 (Some(_), None) => {
                     let s = slot.take().unwrap();
                     note(match s.what {
                         What::StartFolder(_) => s.fold(motion, folder_icon),
+                        What::Note if st.cfg.alerts.card == Corner::Notch => s.glass.drop_out(s.rect.bottom() * self.scale, motion.retreat(), motion.popover()),
                         _ => match source(&s.what, &self.bar) {
                             Some(to) => s.fold(motion, Some(to)),
                             None => s.glass.pop_out(motion.popover().mul_f32(0.8)),

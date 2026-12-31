@@ -950,3 +950,5 @@ km/h = কিমি/ঘ
 20 s = 20 সে
 Auto = অটো
 Every app = প্রতিটি অ্যাপ
+Notch = নচ
+Only the apps you choose = শুধু আপনার বেছে নেওয়া অ্যাপ

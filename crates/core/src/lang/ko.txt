@@ -949,3 +949,5 @@ km/h = km/h
 10 s = 10초
 20 s = 20초
 Auto = 자동
+Notch = 노치
+Only the apps you choose = 선택한 앱만

@@ -184,7 +184,11 @@ pub fn key(st: &State, w: &What, monitor: isize) -> Key {
             } + if st.pill_lies(monitor) { " lies" } else { "" },
         ),
         What::Island(i) => (format!("{i:?}"), String::new()),
-        What::Note => (st.toast.as_ref().map_or(String::new(), |t| format!("note{}{}", t.note.id, t.note.title)), String::new()),
+        What::Note => (
+            st.notch_shot().map_or_else(|| st.toast.as_ref().map_or(String::new(), |t| format!("note{}{}", t.note.id, t.note.title)), |s| format!("shot{}", s.id)),
+            // Opened it shows other things.
+            st.notch_open().to_string(),
+        ),
         What::Home => ("home".into(), format!("{:?}", st.tab)),
         What::Player => ("player".into(), (st.tab == Tab::Lyrics).to_string()),
         What::Clips => (format!("clips{}", st.peek), format!("{:?}", st.sort)),

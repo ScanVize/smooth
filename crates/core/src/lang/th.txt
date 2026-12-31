@@ -952,3 +952,5 @@ km/h = กม./ชม.
 20 s = 20 วินาที
 Auto = อัตโนมัติ
 Every app = ทุกแอป
+Notch = รอยบาก
+Only the apps you choose = เฉพาะแอปที่คุณเลือก

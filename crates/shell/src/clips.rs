@@ -11,7 +11,7 @@ use crate::ui::Ui;
 use crate::views::{clips, topic};
 use crate::win;
 use smooth_compose::Bitmap;
-use smooth_core::config::Island;
+use smooth_core::config::{Corner, Island};
 use smooth_core::edit::TextBox;
 use smooth_core::i18n::tr;
 use smooth_core::rect;
@@ -402,7 +402,11 @@ impl App {
         if self.panel() == Some(&What::Shot) {
             self.close(false);
         }
-        let away = !self.motion.flight().is_zero();
+        // The picture flies into the pill. To the notch it has no way to go.
+        let away = !self.motion.flight().is_zero() && self.st.cfg.alerts.card != Corner::Notch;
+        if self.st.cfg.alerts.card == Corner::Notch {
+            self.st.told_on = self.teller();
+        }
         let until = now + Duration::from_secs(self.st.cfg.alerts.seconds as u64) + self.motion.flight();
         self.st.shot = Some(Shot { id, until, away });
         self.flight = away.then(|| Flight { picture: b, at: self.pointer(), width: 230.0, fresh: true });
@@ -440,7 +444,7 @@ impl App {
     pub fn shot_expires(&mut self) {
         let now = Instant::now();
         let Some(s) = self.st.shot.filter(|s| s.until <= now) else { return };
-        let looking = self.panel() == Some(&What::Shot) || self.taking.is_some() || matches!(self.hover, Some((_, Slot::Bar(Island::Pill), _)));
+        let looking = self.panel() == Some(&What::Shot) || self.taking.is_some() || matches!(self.hover, Some((_, Slot::Bar(Island::Pill) | Slot::Note, _)));
         if looking {
             self.st.shot = Some(Shot { until: now + LINGER, ..s });
         } else {

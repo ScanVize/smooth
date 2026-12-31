@@ -478,6 +478,7 @@ fn keys_of(p: Page) -> &'static [&'static str] {
             "alerts.opencode",
             "alerts.shots",
             "alerts.downloads",
+            "alerts.only_chosen",
         ],
         Page::Keys => &["general.win_key", "general.alt_tab", "general.media_keys", "general.clips_key", "general.search_key", "switcher.same_app"],
         Page::Ai => &["ai.t3", "ai.claude", "ai.codex", "ai.ask_claude", "ai.ask_codex", "ai.orca", "ai.number", "ai.both", "ai.count", "ai.detail", "ai.grouped", "ai.warn"],
@@ -1098,7 +1099,15 @@ fn alerts(l: &mut List) {
     l.section(tr("Notifications"));
     l.toggle(tr("Do not disturb"), tr("New ones wait quietly in the home panel"), cfg.alerts.do_not_disturb, |c| c.alerts.do_not_disturb ^= true);
     l.toggle(tr("Quiet while the screen is shared"), tr("Or recorded, or shown the same by a projector"), cfg.alerts.quiet_shared, |c| c.alerts.quiet_shared ^= true);
-    let places = [(tr("Off"), None), (tr("Pill"), Some(Corner::Off)), ("↖", Some(Corner::TopLeft)), ("↗", Some(Corner::TopRight)), ("↙", Some(Corner::BottomLeft)), ("↘", Some(Corner::BottomRight))];
+    let places = [
+        (tr("Off"), None),
+        (tr("Pill"), Some(Corner::Off)),
+        ("↖", Some(Corner::TopLeft)),
+        ("↗", Some(Corner::TopRight)),
+        ("↙", Some(Corner::BottomLeft)),
+        ("↘", Some(Corner::BottomRight)),
+        (tr("Notch"), Some(Corner::Notch)),
+    ];
     let place = cfg.alerts.in_pill.then_some(cfg.alerts.card);
     let set = |p: Option<Corner>| Rc::new(move |c: &mut Config| (c.alerts.in_pill, c.alerts.card) = (p.is_some(), p.unwrap_or(Corner::Off))) as Change;
     l.pick(tr("Show new ones"), tr("In the pill or in a corner of the screen"), &places.map(|(name, p)| (name, p == place, set(p))));
@@ -1133,6 +1142,26 @@ fn alerts(l: &mut List) {
         );
     }
     l.section(tr("From other programs"));
+    if cfg.alerts.in_pill {
+        l.toggle(tr("Only the apps you choose"), tr("New ones wait quietly in the home panel"), cfg.alerts.only_chosen, |c| c.alerts.only_chosen ^= true);
+        if cfg.alerts.only_chosen {
+            for (id, name) in st.choosable() {
+                let on = cfg.alerts.chosen.contains(&id);
+                let k = id.clone();
+                l.switch(
+                    &name,
+                    "",
+                    on,
+                    Act::Set(Rc::new(move |c| {
+                        c.alerts.chosen.retain(|x| *x != k);
+                        if !on {
+                            c.alerts.chosen.push(k.clone());
+                        }
+                    })),
+                );
+            }
+        }
+    }
     for id in &cfg.alerts.muted {
         let k = id.clone();
         l.button(&st.app_name(id), tr("New ones wait quietly in the home panel"), tr("Remove"), Act::Set(Rc::new(move |c| c.alerts.muted.retain(|x| *x != k))));
@@ -1454,6 +1483,8 @@ mod tests {
             "search.hidden",
             "alerts.muted",
             "alerts.no_flash",
+            "alerts.chosen",
+            "alerts.seen",
             "weather.town",
             "feeds.github",
             "feeds.calendars",

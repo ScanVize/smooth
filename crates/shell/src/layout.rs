@@ -233,11 +233,22 @@ pub fn follow_island(edge: Edge, at: (f32, f32), was: Rect, is: Rect) -> (f32, f
 }
 /// A corner of the screen, clear of the bar.
 pub fn corner(st: &State, ctx: Ctx, c: Corner, s: (f32, f32)) -> Rect {
+    if c == Corner::Notch {
+        // In the middle of the top edge, hanging from it. Under a bar that is there, clear of it.
+        let y = if attached(st) { -TUCK } else { strip(st) + MARGIN };
+        return rect(((ctx.w - s.0) / 2.0).round(), y, s.0, s.1);
+    }
     let left = matches!(c, Corner::TopLeft | Corner::BottomLeft);
     let top = matches!(c, Corner::TopLeft | Corner::TopRight);
     let far = |edge: Edge| if st.cfg.bar.edge == edge { strip(st) + MARGIN } else { MARGIN };
     let x = if left { far(Edge::Left) } else { ctx.w - s.0 - far(Edge::Right) };
     rect(x, if top { far(Edge::Top) } else { ctx.h - s.1 - far(Edge::Bottom) }, s.0, s.1)
+}
+/// How much of the notch is beyond the edge of the screen, so that its upper corners are not seen.
+pub const TUCK: f32 = 24.0;
+/// Does the notch hang from the edge itself?
+pub fn attached(st: &State) -> bool {
+    st.cfg.bar.edge != Edge::Top
 }
 pub fn middle(ctx: Ctx, s: (f32, f32)) -> Rect {
     rect(((ctx.w - s.0) / 2.0).round(), ((ctx.h - s.1) / 2.0 - 12.0).max(MARGIN).round(), s.0, s.1)

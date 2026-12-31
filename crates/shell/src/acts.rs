@@ -1,5 +1,5 @@
 //! Doing what was asked for.
-use crate::app::{App, Tick};
+use crate::app::{App, Tick, OPENED};
 use crate::jobs;
 use crate::overlay::{floats, grows_from, Slot};
 use crate::state::*;
@@ -446,6 +446,18 @@ impl App {
                     _ => {}
                 }
             }
+            Act::NoteExpand => {
+                self.st.notch_opened = self.st.notch_key();
+                // Long enough to read it. It stays for as long as it is pointed at.
+                let until = Instant::now() + OPENED;
+                match (self.st.notch_shot(), &mut self.st.toast) {
+                    (Some(s), _) => self.st.shot = Some(Shot { until, ..s }),
+                    (None, Some(t)) => t.until = t.until.max(until),
+                    _ => {}
+                }
+                self.dirty |= topic::NOTES;
+            }
+            Act::ShotDrop => self.drop_shot(),
             Act::NoteDismiss(id) => self.dismiss(id),
             Act::NotesDismiss(ids) => ids.into_iter().for_each(|id| self.dismiss(id)),
             Act::Unfold(from) => {
